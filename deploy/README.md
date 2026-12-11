@@ -189,17 +189,20 @@ git switch main && git pull --ff-only \
 ```bash
 BACKUP=backups/<파일>.sql.gz
 gzip -t "$BACKUP" \
-  && docker compose -f docker-compose.prod.yml stop app \
   && grep -q '^JWT_SECRET=' .env \
-  && sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48)|" .env \
+  && NEW_JWT_SECRET=$(openssl rand -base64 48) \
+  && docker compose -f docker-compose.prod.yml stop app \
+  && sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$NEW_JWT_SECRET|" .env \
   && docker compose -f docker-compose.prod.yml exec -T mysql sh -c \
-    'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -u"$MYSQL_USER" -e "DROP DATABASE $MYSQL_DATABASE; CREATE DATABASE $MYSQL_DATABASE"' \
+    'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -u"$MYSQL_USER" -e "DROP DATABASE IF EXISTS $MYSQL_DATABASE; CREATE DATABASE $MYSQL_DATABASE"' \
   && gunzip -c "$BACKUP" | docker compose -f docker-compose.prod.yml exec -T mysql \
     sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"' \
   && docker compose -f docker-compose.prod.yml up -d --wait
 ```
 
-각 단계는 앞 단계가 성공해야 실행됩니다. 백업 이후에 추가된 테이블이 남으면 Flyway가 실패하므로 DB를 다시 만든 뒤 복구합니다.
+각 단계는 앞 단계가 성공해야 실행됩니다. 백업 파일 확인이나 새 키 생성이 실패하면 앱을 중지하지 않고 끝나므로 기존 서비스가 유지됩니다. 앱을 중지한 뒤에 실패하면 원인을 해결하고 전체 명령을 다시 실행합니다. `start`나 `restart`로 앱만 다시 켜면 이전 키가 그대로 사용됩니다.
+
+백업 이후에 추가된 테이블이 남으면 Flyway가 실패하므로 DB를 다시 만든 뒤 복구합니다.
 
 복구하면 백업 이후 가입한 회원의 ID가 새 회원에게 다시 부여될 수 있습니다. 이전 토큰이 다른 회원으로 인증되지 않도록 `JWT_SECRET`을 함께 교체하며, 모든 사용자는 다시 로그인해야 합니다.
 
