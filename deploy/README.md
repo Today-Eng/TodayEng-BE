@@ -86,7 +86,7 @@ curl --fail http://127.0.0.1:8080/health
 
 빈 DB에서 시작하면 Flyway가 `V1__baseline.sql`부터 실행하고, 애플리케이션이 약관과 관심사 데이터를 추가합니다. `FLYWAY_BASELINE_ON_MIGRATE`는 설정하지 않습니다.
 
-최초 실행 후 기본 질문을 등록합니다. 기본 질문이 없으면 답변 교정 중 Gemini 호출이 실패했을 때 해당 날짜의 일기를 완료하거나 삭제할 수 없게 됩니다. 관심사 데이터를 참조하므로 애플리케이션이 한 번 기동한 뒤에 실행하며, 여러 번 실행해도 중복 등록되지 않습니다.
+최초 실행 후 기본 질문을 등록합니다. 기본 질문이 없으면 답변 교정 중 Gemini 호출이 실패했을 때 해당 날짜의 일기를 완료하거나 삭제할 수 없게 됩니다. 관심사 데이터를 참조하므로 애플리케이션이 한 번 기동한 뒤에 실행하며, 여러 번 실행해도 중복 등록되지 않습니다. `ERROR 1242`가 발생하면 관심사 등록이 끝나지 않은 상태이므로 잠시 후 다시 실행합니다.
 
 ```bash
 docker compose -f docker-compose.prod.yml exec -T mysql \
@@ -148,6 +148,8 @@ git switch main && git pull --ff-only \
 BACKUP=backups/<파일>.sql.gz
 gzip -t "$BACKUP" \
   && docker compose -f docker-compose.prod.yml stop app \
+  && grep -q '^JWT_SECRET=' .env \
+  && sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48)|" .env \
   && docker compose -f docker-compose.prod.yml exec -T mysql sh -c \
     'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -u"$MYSQL_USER" -e "DROP DATABASE $MYSQL_DATABASE; CREATE DATABASE $MYSQL_DATABASE"' \
   && gunzip -c "$BACKUP" | docker compose -f docker-compose.prod.yml exec -T mysql \
@@ -156,6 +158,8 @@ gzip -t "$BACKUP" \
 ```
 
 각 단계는 앞 단계가 성공해야 실행됩니다. 백업 이후에 추가된 테이블이 남으면 Flyway가 실패하므로 DB를 다시 만든 뒤 복구합니다.
+
+복구하면 백업 이후 가입한 회원의 ID가 새 회원에게 다시 부여될 수 있습니다. 이전 토큰이 다른 회원으로 인증되지 않도록 `JWT_SECRET`을 함께 교체하며, 모든 사용자는 다시 로그인해야 합니다.
 
 ## 검증
 

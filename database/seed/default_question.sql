@@ -1,6 +1,13 @@
 -- Gemini 호출 실패 시 사용하는 기본 질문
 -- interest_tag 참조가 필요하므로 애플리케이션 최초 기동 후 실행
 
+-- 관심사 26종 등록 전이면 ERROR 1242로 중단
+SELECT IF(
+    (SELECT COUNT(*) FROM interest_tag) >= 26,
+    'interest_tag ready',
+    (SELECT 1 UNION ALL SELECT 2)
+) AS precheck;
+
 INSERT IGNORE INTO default_question (
     question_code,
     question_type,
