@@ -4,7 +4,6 @@ import com.example.todayEng.domain.diary.config.GcsAudioStorageProperties;
 import com.example.todayEng.domain.diary.config.GoogleSpeechProperties;
 import com.example.todayEng.global.error.ErrorCode;
 import com.example.todayEng.global.error.exception.BaseException;
-import com.google.auth.ServiceAccountSigner.SigningException;
 import com.google.cloud.storage.BlobInfo;
 import com.google.cloud.storage.Storage;
 import com.google.cloud.storage.StorageException;
@@ -70,7 +69,8 @@ public class GcsAudioFileStorage implements AudioFileStorage {
                     TimeUnit.SECONDS,
                     Storage.SignUrlOption.withV4Signature());
             return signedUrl.toString();
-        } catch (StorageException | SigningException | IllegalStateException exception) {
+        } catch (RuntimeException exception) {
+            // ADC 서명은 metadata 조회 실패 시 RuntimeException 발생
             throw storageFailure(exception);
         }
     }

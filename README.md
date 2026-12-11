@@ -38,7 +38,7 @@
 ### AI & External Services
 
 <p>
-  <img src="https://img.shields.io/badge/Gemini_2.5_Flash-8E75B2?style=flat-square&logo=googlegemini&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white"/>
   <img src="https://img.shields.io/badge/Google_Cloud_STT/TTS-4285F4?style=flat-square&logo=googlecloud&logoColor=white"/>
   <img src="https://img.shields.io/badge/Google_Calendar_API-4285F4?style=flat-square&logo=googlecalendar&logoColor=white"/>
   <img src="https://img.shields.io/badge/Spotify_Web_API-1ED760?style=flat-square&logo=spotify&logoColor=white"/>
@@ -49,13 +49,10 @@
 
 <p>
   <img src="https://img.shields.io/badge/Google_Compute_Engine-4285F4?style=flat-square&logo=googlecloud&logoColor=white"/>
-  <img src="https://img.shields.io/badge/Cloud_Load_Balancing-4285F4?style=flat-square&logo=googlecloud&logoColor=white"/>
-  <img src="https://img.shields.io/badge/Cloud_SQL-4285F4?style=flat-square&logo=googlecloud&logoColor=white"/>
-  <img src="https://img.shields.io/badge/Amazon_S3-569A31?style=flat-square&logo=amazons3&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Cloud_Storage-4285F4?style=flat-square&logo=googlecloud&logoColor=white"/>
   <img src="https://img.shields.io/badge/Nginx-009639?style=flat-square&logo=nginx&logoColor=white"/>
   <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white"/>
   <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white"/>
-  <img src="https://img.shields.io/badge/Cloud_Logging-4285F4?style=flat-square&logo=googlecloud&logoColor=white"/>
 </p>
 
 <br/>
@@ -74,6 +71,29 @@
 
 ## 🏗 System Architecture
 
+```mermaid
+flowchart LR
+    FE["Frontend<br/>(Vercel)"] -->|HTTPS| NGINX
+
+    subgraph VM["Google Compute Engine"]
+        NGINX["Nginx"] --> APP
+        subgraph Compose["Docker Compose"]
+            APP["Spring Boot"] --> DB[("MySQL 8.4<br/>Docker Volume")]
+        end
+    end
+
+    APP --> GCS["Google Cloud Storage"]
+    APP --> AI["Gemini · Cloud STT/TTS"]
+    APP --> EXT["Google Calendar · Spotify · Open-Meteo"]
+```
+
+Backend는 Google Compute Engine의 **단일 VM**에서 운영합니다. Nginx가 HTTPS 요청을 받아 Spring Boot로 전달하고, MySQL은 Docker 내부 네트워크에서만 접근할 수 있습니다.
+
+정형 데이터는 Docker Volume에 저장되는 **MySQL**, 음성 데이터는 **Google Cloud Storage**에 저장합니다. 배포 절차는 [`deploy/README.md`](deploy/README.md)를 참고합니다.
+
+<details>
+<summary><b>이전 Blue-Green 아키텍처</b></summary>
+
 <div align="center">
 
 <img width="100%" alt="system-architecture" src="https://github.com/user-attachments/assets/0a5bd6a7-f972-44f2-a042-b712318cb6eb" />
@@ -83,6 +103,10 @@
 Backend는 Google Compute Engine의 **Blue / Green 두 환경**에서 운영되며, GCP Load Balancer를 통해 활성 환경으로 트래픽을 전달합니다.
 
 정형 데이터는 **Cloud SQL for MySQL**, 사진과 음성 등의 비정형 데이터는 **Amazon S3**에 저장합니다.
+
+배포 구성은 [`deploy/legacy/blue-green`](deploy/legacy/blue-green)에 보관되어 있습니다.
+
+</details>
 
 <br/>
 
@@ -160,22 +184,14 @@ Backend는 Google Compute Engine의 **Blue / Green 두 환경**에서 운영되�
 <details>
 <summary><b>오디오 저장소 설정</b></summary>
 
-운영 환경에서는 private S3 버킷을 사용합니다.
+운영 환경에서는 비공개 GCS 버킷을 사용하며, TTS 재생 시 Signed URL을 생성합니다.
 
 ```env
-AUDIO_STORAGE_TYPE=s3
-AUDIO_S3_BUCKET=todayeng-prod-media
-AWS_REGION=ap-northeast-2
-AWS_ACCESS_KEY_ID=발급받은-access-key-id
-AWS_SECRET_ACCESS_KEY=발급받은-secret-access-key
-AUDIO_S3_TTS_PREFIX=tts
-AUDIO_S3_STT_PREFIX=stt
-AUDIO_PLAYBACK_URL_EXPIRATION=30m
+AUDIO_STORAGE_TYPE=gcs
+AUDIO_GCS_BUCKET=버킷-이름
 ```
 
-운영 서버는 GCP Compute Engine을 사용하므로 AWS 자격 증명은 GCP VM의 `/opt/todayeng/.env`에 주입하며 저장소나 Docker 이미지에는 포함하지 않습니다.
-
-S3 버킷은 Block Public Access가 활성화된 private 상태로 유지하며, TTS 재생 시 Presigned URL을 생성합니다.
+로컬 기본값은 `local`이며 `s3`도 지원합니다. 운영 환경 변수 전체 목록은 [`.env.prod.example`](.env.prod.example)을 참고합니다.
 
 </details>
 

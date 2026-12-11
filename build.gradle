@@ -21,6 +21,9 @@ repositories {
 	mavenCentral()
 }
 
+// Docker 29 이상의 최소 API 버전 지원
+ext['testcontainers.version'] = '1.21.4'
+
 dependencies {
 	// Web / Validation
 	implementation 'org.springframework.boot:spring-boot-starter-web'

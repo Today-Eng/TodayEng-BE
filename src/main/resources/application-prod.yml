@@ -1,5 +1,5 @@
 swagger:
-  server-url: ${SWAGGER_SERVER_URL:https://34-36-20-162.nip.io}
+  server-url: ${SWAGGER_SERVER_URL}
   server-description: 배포 서버
 
 spring:
@@ -26,15 +26,23 @@ spring:
     validate-on-migrate: true
     clean-disabled: true
 
+# 빈 값이면 VM에 연결된 서비스 계정(ADC) 사용
+google:
+  tts:
+    credentials-location: ""
+  speech:
+    credentials-location: ""
+
+# 선택 사항: 값이 없으면 연동 기능만 사용 불가
 oauth:
   google-calendar:
-    client-id: ${GOOGLE_CALENDAR_CLIENT_ID}
-    client-secret: ${GOOGLE_CALENDAR_CLIENT_SECRET}
-    redirect-uri: ${GOOGLE_CALENDAR_REDIRECT_URI}
+    client-id: ${GOOGLE_CALENDAR_CLIENT_ID:}
+    client-secret: ${GOOGLE_CALENDAR_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_CALENDAR_REDIRECT_URI:}
   spotify:
-    client-id: ${SPOTIFY_CLIENT_ID}
-    client-secret: ${SPOTIFY_CLIENT_SECRET}
-    redirect-uri: ${SPOTIFY_REDIRECT_URI}
+    client-id: ${SPOTIFY_CLIENT_ID:}
+    client-secret: ${SPOTIFY_CLIENT_SECRET:}
+    redirect-uri: ${SPOTIFY_REDIRECT_URI:}
 
 security:
   oauth:

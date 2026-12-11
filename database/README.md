@@ -4,7 +4,15 @@
 
 `database/migrations`의 날짜 기반 SQL은 Flyway 도입 전에 운영 DB에 수동 적용한 이력입니다. 이 변경들은 현재 운영 스키마를 기준으로 만든 `V1__baseline.sql`에 포함되어 있으므로 Flyway migration으로 다시 실행하지 않습니다.
 
-## 기존 운영 DB 최초 전환
+## 현재 운영 환경
+
+단일 VM 환경은 빈 MySQL에서 시작하므로 Flyway가 `V1__baseline.sql`부터 실행합니다. 배포 절차는 [`deploy/README.md`](../deploy/README.md)를 참고합니다.
+
+## 기준 데이터
+
+약관과 관심사는 애플리케이션 기동 시 자동으로 등록됩니다. `default_question`은 `database/seed/default_question.sql`로 등록합니다. 이 SQL은 애플리케이션이 등록한 `interest_tag`를 참조하는데 Flyway는 그보다 먼저 실행되므로 migration에 포함하지 않습니다.
+
+## 기존 운영 DB 최초 전환 (Blue-Green 환경 이력)
 
 1. 운영 DB에서 schema-only dump를 다시 생성하고 테이블, 컬럼, 인덱스, 제약조건이 `V1__baseline.sql`과 일치하는지 확인합니다.
 2. `flyway_schema_history`가 아직 없는지 확인합니다.
@@ -25,8 +33,8 @@
 
 ## Migration 규칙
 
-- 적용된 migration 파일은 수정하거나 삭제하지 않습니다. `V1__baseline.sql`도 예외가 아닙니다. 이 파일을 실제로 실행해 스키마를 만든 환경(로컬, CI)은 `validate-on-migrate`로 checksum이 검증되어 수정 시 즉시 실패하지만, 운영 DB는 baseline 이력으로 등록되어 있어 파일 변경을 자동으로 감지하지 못합니다. 스키마를 더 바꿔야 하면 V1을 고치지 말고 V2를 새로 추가합니다.
+- 적용된 migration 파일은 수정하거나 삭제하지 않습니다. `V1__baseline.sql`도 예외가 아닙니다. 이 파일을 실제로 실행해 스키마를 만든 환경(로컬, CI, 현재 운영 DB)은 `validate-on-migrate`로 checksum이 검증되어 수정 시 애플리케이션이 기동하지 않습니다. 스키마를 더 바꿔야 하면 V1을 고치지 말고 V2를 새로 추가합니다.
 - 새 파일은 `V<version>__<description>.sql` 형식을 사용합니다.
-- Blue-Green 배포 중 구버전과 신버전이 동시에 동작할 수 있도록 Expand-and-Contract 순서를 지킵니다.
+- 코드를 롤백해도 DB 스키마는 되돌아가지 않으므로, 구버전이 신규 스키마에서 동작할 수 있도록 Expand-and-Contract 순서를 지킵니다.
 - 컬럼이나 테이블 삭제, rename, NOT NULL 강화는 구버전 제거와 데이터 backfill 이후 별도 버전에서 수행합니다.
 - 운영에서 `flyway clean`을 사용하지 않습니다.

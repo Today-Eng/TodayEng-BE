@@ -1,25 +1,61 @@
-services:
-  app:
-    image: ${DOCKERHUB_USERNAME}/todayeng-be:${IMAGE_TAG}
-    container_name: todayeng-app
-    restart: unless-stopped
+name: todayeng-prod
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    stop_grace_period: 1m
+    environment:
+      MYSQL_DATABASE: today_eng
+      MYSQL_USER: ${DB_USERNAME:?DB_USERNAME is required}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      TZ: Asia/Seoul
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # 최초 초기화용 임시 서버를 정상으로 판정하지 않도록 TCP로 확인
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    logging: *default-logging
+
+  app:
+    build: .
+    image: todayeng-be:local
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file:
+      - .env
     environment:
       TZ: Asia/Seoul
-      FLYWAY_BASELINE_ON_MIGRATE: ${FLYWAY_BASELINE_ON_MIGRATE:-false}
-
-    env_file:
-      - /opt/todayeng/.env
-
-    volumes:
-      - /opt/todayeng/secrets/google-credentials.json:/app/secrets/google-credentials.json:ro
-
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/today_eng?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+      AUDIO_STORAGE_TYPE: gcs
+      # env_file로 전달되는 root 비밀번호 제거
+      MYSQL_ROOT_PASSWORD: ""
     ports:
       - "127.0.0.1:8080:8080"
-
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://localhost:8080/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 30s
+      start_period: 60s
+    logging: *default-logging
+
+volumes:
+  mysql-data:
