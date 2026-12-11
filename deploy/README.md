@@ -4,7 +4,7 @@ Compute Engine VM 한 대에서 Nginx(호스트), Spring Boot와 MySQL(Docker Co
 
 ```text
 Client ──HTTPS──> Nginx(80/443, 호스트) ──> 127.0.0.1:8080 app ──> mysql:3306 (Docker 내부 네트워크)
-                                                     └──> GCS, TTS/STT, Gemini, Google Calendar, Spotify
+                                                     └──> GCS, TTS/STT, Gemini (선택: Google Calendar, Spotify)
 ```
 
 ## 1. GCP 리소스
@@ -19,7 +19,7 @@ export VM=todayeng-server BUCKET="$PROJECT_ID-audio"
 export SA="todayeng-app@$PROJECT_ID.iam.gserviceaccount.com"
 gcloud config set project "$PROJECT_ID"
 gcloud services enable compute.googleapis.com storage.googleapis.com iamcredentials.googleapis.com \
-  texttospeech.googleapis.com speech.googleapis.com calendar-json.googleapis.com
+  texttospeech.googleapis.com speech.googleapis.com
 
 # 비공개 버킷과 애플리케이션용 서비스 계정
 gcloud storage buckets create "gs://$BUCKET" --location="$REGION" \
@@ -149,11 +149,17 @@ curl --fail "https://$DOMAIN/health"
 
 도메인이 정해지면 다음 값도 함께 변경합니다.
 
-- `.env`: `GOOGLE_CALENDAR_REDIRECT_URI`, `SPOTIFY_REDIRECT_URI`, `SWAGGER_SERVER_URL`, `CORS_ALLOWED_ORIGINS`
-- Google Cloud Console과 Spotify Dashboard: 동일한 redirect URI. Google 로그인용 클라이언트에는 프론트엔드 origin
+- `.env`: `SWAGGER_SERVER_URL`, `CORS_ALLOWED_ORIGINS`
+- Google Cloud Console: Google 로그인용 클라이언트의 승인된 JavaScript 원본에 프론트엔드 origin
 - 프론트엔드: API base URL
 
 `.env`를 변경한 뒤에는 `docker compose -f docker-compose.prod.yml up -d --wait`로 컨테이너를 다시 생성합니다. `restart`로는 변경한 값이 반영되지 않습니다.
+
+### 선택: Google Calendar와 Spotify 연동
+
+현재 배포에서는 사용하지 않습니다. 인증 정보가 없어도 애플리케이션과 회고 기능은 정상적으로 동작하지만, 연동을 시작하면 외부 서비스의 오류 화면이 표시되므로 프론트엔드에서 연동 버튼을 숨깁니다.
+
+나중에 사용하려면 `.env.prod.example`의 관련 변수를 `.env`에 추가하고, 각 콘솔에 동일한 redirect URI를 등록합니다. Google Calendar는 OAuth 클라이언트가 속한 프로젝트에서 `calendar-json.googleapis.com`도 활성화합니다.
 
 ## 재배포와 롤백
 
@@ -217,6 +223,6 @@ docker compose -f docker-compose.prod.yml exec mysql \
 | Gemini | 질문 생성과 답변 교정 후 `logs app`에 `LLM call failed` 없음 |
 | GCS, TTS/STT | 테스트 계정으로 질문 음성 재생(TTS, 저장, Signed URL)과 음성 답변 전송(STT) |
 | SSE | 도메인으로 연결했을 때 교정 결과가 바로 도착하고 2분 넘게 연결 유지 |
-| OAuth | Google Calendar, Spotify 연동 후 실제 일정과 재생 곡이 회고 컨텍스트에 표시 |
+| OAuth (사용 시) | Google Calendar, Spotify 연동 후 실제 일정과 재생 곡이 회고 컨텍스트에 표시 |
 | 스케줄러 | 첫 실행(03:00 또는 22:00) 이후 `select name, locked_at from shedlock`에 기록. 그전에는 비어 있는 상태가 정상이며 시각은 UTC |
 | 백업 | 스크립트 직접 실행 후 `gzip -t` 통과, 다음 날 `backups/backup.log` 확인 |
