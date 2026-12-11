@@ -4,7 +4,6 @@ import com.example.todayEng.domain.diary.config.GoogleTtsProperties;
 import com.example.todayEng.global.error.ErrorCode;
 import com.example.todayEng.global.error.exception.BaseException;
 import com.google.api.gax.core.FixedCredentialsProvider;
-import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.texttospeech.v1.AudioConfig;
 import com.google.cloud.texttospeech.v1.AudioEncoding;
 import com.google.cloud.texttospeech.v1.SynthesisInput;
@@ -12,7 +11,6 @@ import com.google.cloud.texttospeech.v1.SynthesizeSpeechResponse;
 import com.google.cloud.texttospeech.v1.TextToSpeechClient;
 import com.google.cloud.texttospeech.v1.TextToSpeechSettings;
 import com.google.cloud.texttospeech.v1.VoiceSelectionParams;
-import java.io.InputStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -24,15 +22,12 @@ public class GoogleCloudTtsClient implements GoogleTtsClient {
 
     @Override
     public byte[] synthesize(String text) {
-        try (InputStream credentialsStream = properties
-                .credentialsLocation()
-                .getInputStream()) {
-            GoogleCredentials credentials = GoogleCredentials.fromStream(
-                    credentialsStream
-            );
+        try {
             TextToSpeechSettings settings = TextToSpeechSettings.newBuilder()
                     .setCredentialsProvider(
-                            FixedCredentialsProvider.create(credentials)
+                            FixedCredentialsProvider.create(
+                                    GoogleCredentialsLoader.load(properties.credentialsLocation())
+                            )
                     )
                     .build();
 

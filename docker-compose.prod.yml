@@ -45,18 +45,8 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:mysql://mysql:3306/today_eng?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
       AUDIO_STORAGE_TYPE: gcs
-      GOOGLE_TTS_CREDENTIALS: file:/app/secrets/google-credentials.json
-      GOOGLE_SPEECH_CREDENTIALS: file:/app/secrets/google-credentials.json
-      GOOGLE_APPLICATION_CREDENTIALS: /app/secrets/google-credentials.json
       # env_file로 전달되는 root 비밀번호 제거
       MYSQL_ROOT_PASSWORD: ""
-    volumes:
-      - type: bind
-        source: ./secrets/google-credentials.json
-        target: /app/secrets/google-credentials.json
-        read_only: true
-        bind:
-          create_host_path: false
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:

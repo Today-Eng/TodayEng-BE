@@ -11,39 +11,69 @@ Client ──HTTPS──> Nginx(80/443, 호스트) ──> 127.0.0.1:8080 app �
 
 아래 명령은 Cloud Shell에서 실행합니다. VM에서 이미지를 빌드하므로 메모리 4GB 이상을 권장합니다.
 
-```bash
-export PROJECT_ID=<프로젝트 ID> REGION=asia-northeast3 ZONE=asia-northeast3-a BUCKET=<전역에서 유일한 버킷 이름>
-gcloud config set project "$PROJECT_ID"
-gcloud services enable compute.googleapis.com storage.googleapis.com \
-  texttospeech.googleapis.com speech.googleapis.com calendar-json.googleapis.com
+GCS와 TTS/STT는 서비스 계정 키 파일 없이 VM에 연결된 서비스 계정으로 인증합니다(ADC). 조직 정책 `iam.disableServiceAccountKeyCreation`이 적용된 프로젝트에서도 사용할 수 있습니다.
 
-# 고정 IP, VM, 방화벽(80/443)
-gcloud compute addresses create todayeng-ip --region="$REGION"
-gcloud compute instances create todayeng-server --zone="$ZONE" \
-  --machine-type=e2-medium --boot-disk-size=30GB \
-  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
-  --address=todayeng-ip --tags=todayeng-web --no-service-account --no-scopes
-gcloud compute firewall-rules create todayeng-allow-web \
-  --allow=tcp:80,tcp:443 --target-tags=todayeng-web
-gcloud compute addresses describe todayeng-ip --region="$REGION" --format='value(address)'
+```bash
+export PROJECT_ID=<프로젝트 ID> REGION=asia-northeast3 ZONE=asia-northeast3-a
+export VM=todayeng-server BUCKET="$PROJECT_ID-audio"
+export SA="todayeng-app@$PROJECT_ID.iam.gserviceaccount.com"
+gcloud config set project "$PROJECT_ID"
+gcloud services enable compute.googleapis.com storage.googleapis.com iamcredentials.googleapis.com \
+  texttospeech.googleapis.com speech.googleapis.com calendar-json.googleapis.com
 
 # 비공개 버킷과 애플리케이션용 서비스 계정
 gcloud storage buckets create "gs://$BUCKET" --location="$REGION" \
   --uniform-bucket-level-access --public-access-prevention
 gcloud iam service-accounts create todayeng-app
-export SA="todayeng-app@$PROJECT_ID.iam.gserviceaccount.com"
+```
+
+서비스 계정이 생성된 뒤 권한을 부여합니다. 계정을 찾을 수 없다는 오류가 발생하면 잠시 후 다시 실행합니다.
+
+```bash
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" \
   --member="serviceAccount:$SA" --role=roles/storage.objectUser
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member="serviceAccount:$SA" --role=roles/speech.client
-gcloud iam service-accounts keys create google-credentials.json --iam-account="$SA"
+  --member="serviceAccount:$SA" --role=roles/speech.client --condition=None
+gcloud iam service-accounts add-iam-policy-binding "$SA" \
+  --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator
+```
+
+| 권한 | 부여 대상 | 용도 |
+| --- | --- | --- |
+| `roles/storage.objectUser` | 음성 버킷 | 음성 파일 저장, 조회, 삭제 |
+| `roles/speech.client` | 프로젝트 | STT 호출 |
+| `roles/iam.serviceAccountTokenCreator` | 서비스 계정 자신 | 개인 키 없이 GCS Signed URL 서명(`signBlob`) |
+
+TTS는 별도 역할 없이 API 활성화만 필요합니다. 권한이 반영되기까지 몇 분이 걸릴 수 있습니다. 권한은 위 표의 대상에만 부여하고, `serviceAccountTokenCreator`를 프로젝트 전체에 부여하지 않습니다.
+
+고정 IP, VM, 방화벽(80/443)을 생성합니다.
+
+```bash
+gcloud compute addresses create todayeng-ip --region="$REGION"
+gcloud compute instances create "$VM" --zone="$ZONE" \
+  --machine-type=e2-medium --boot-disk-size=30GB \
+  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
+  --address=todayeng-ip --tags=todayeng-web \
+  --service-account="$SA" --scopes=cloud-platform
+gcloud compute firewall-rules create todayeng-allow-web \
+  --allow=tcp:80,tcp:443 --target-tags=todayeng-web
+gcloud compute addresses describe todayeng-ip --region="$REGION" --format='value(address)'
+```
+
+VM을 이미 생성했다면 서비스 계정만 교체합니다. VM이 중지되면 임시 외부 IP가 바뀌므로, 아직 고정 IP가 아니라면 `gcloud compute addresses create todayeng-ip --region="$REGION" --addresses=<현재 외부 IP>`로 먼저 고정합니다.
+
+```bash
+gcloud compute instances stop "$VM" --zone="$ZONE" \
+  && gcloud compute instances set-service-account "$VM" --zone="$ZONE" \
+    --service-account="$SA" --scopes=cloud-platform \
+  && gcloud compute instances start "$VM" --zone="$ZONE"
 ```
 
 3306과 8080 포트는 방화벽에서 열지 않습니다. 기본 SSH 규칙은 모든 IP에 열려 있으므로 IAP 대역으로 제한합니다. 이 규칙은 같은 네트워크의 다른 VM에도 적용됩니다.
 
 ```bash
 gcloud compute firewall-rules update default-allow-ssh --source-ranges=35.235.240.0/20
-gcloud compute ssh todayeng-server --zone="$ZONE" --tunnel-through-iap
+gcloud compute ssh "$VM" --zone="$ZONE" --tunnel-through-iap
 ```
 
 로그인한 사용자는 Gemini, TTS, STT 호출 비용을 발생시킬 수 있습니다. 서비스를 공개하기 전에 API별 할당량 상한과 결제 예산 알림을 설정합니다. 예산 알림만으로는 호출이 차단되지 않습니다.
@@ -67,15 +97,21 @@ git clone -b main https://github.com/Today-Eng/TodayEng-BE.git /opt/todayeng
 cd /opt/todayeng
 ```
 
-## 3. 환경 변수와 인증 파일
+## 3. 환경 변수와 Google Cloud 인증
 
 ```bash
 cp .env.prod.example .env && chmod 600 .env   # 값 입력
-install -d -m 700 secrets                     # google-credentials.json 업로드
-chmod 644 secrets/google-credentials.json
 ```
 
-디렉터리는 소유자만 접근할 수 있게 두고, 파일은 컨테이너의 비 root 사용자가 읽을 수 있도록 `644`로 설정합니다. 업로드를 마치면 Cloud Shell과 로컬에 남은 키 파일은 삭제합니다.
+VM에 연결된 서비스 계정과 액세스 범위를 확인합니다. `todayeng-app@...`과 `https://www.googleapis.com/auth/cloud-platform`이 출력되어야 합니다.
+
+```bash
+META=http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default
+curl -s -H 'Metadata-Flavor: Google' "$META/email"; echo
+curl -s -H 'Metadata-Flavor: Google' "$META/scopes"
+```
+
+로컬 개발 환경은 기존과 같이 `src/main/resources/google-credentials.json` 또는 `GOOGLE_TTS_CREDENTIALS`, `GOOGLE_SPEECH_CREDENTIALS`로 지정한 파일을 사용합니다.
 
 ## 4. 실행
 
@@ -130,7 +166,7 @@ git switch main && git pull --ff-only \
 
 진행 중인 음성 변환과 교정 작업은 재기동 후 이어지지 않으므로 사용자가 회고를 작성하지 않는 시간에 배포합니다.
 
-롤백은 `git switch --detach <이전 커밋>` 후 같은 `up` 명령을 실행합니다. 단일 VM 구성이 포함된 커밋까지만 되돌릴 수 있습니다. DB 스키마는 되돌아가지 않으므로 새 Flyway migration이 포함된 배포 전에는 백업합니다.
+롤백은 `git switch --detach <이전 커밋>` 후 같은 `up` 명령을 실행합니다. 서비스 계정 키 없이 인증하는 구성이 포함된 커밋까지만 되돌릴 수 있습니다. DB 스키마는 되돌아가지 않으므로 새 Flyway migration이 포함된 배포 전에는 백업합니다.
 
 `docker compose down -v`는 DB 볼륨을 삭제하므로 사용하지 않습니다.
 
@@ -179,7 +215,7 @@ docker compose -f docker-compose.prod.yml exec mysql \
 | 자동 복구 | VM 재부팅 후 `docker compose ps`에서 두 서비스가 `healthy`이고 로그인 성공 (`/health`는 DB 상태를 확인하지 않음) |
 | CORS | 배포된 프론트엔드에서 로그인 성공 |
 | Gemini | 질문 생성과 답변 교정 후 `logs app`에 `LLM call failed` 없음 |
-| GCS, TTS/STT | 테스트 계정으로 질문 음성 재생과 음성 답변 전송 |
+| GCS, TTS/STT | 테스트 계정으로 질문 음성 재생(TTS, 저장, Signed URL)과 음성 답변 전송(STT) |
 | SSE | 도메인으로 연결했을 때 교정 결과가 바로 도착하고 2분 넘게 연결 유지 |
 | OAuth | Google Calendar, Spotify 연동 후 실제 일정과 재생 곡이 회고 컨텍스트에 표시 |
 | 스케줄러 | 첫 실행(03:00 또는 22:00) 이후 `select name, locked_at from shedlock`에 기록. 그전에는 비어 있는 상태가 정상이며 시각은 UTC |

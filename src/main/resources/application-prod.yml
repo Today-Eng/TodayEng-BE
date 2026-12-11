@@ -26,6 +26,13 @@ spring:
     validate-on-migrate: true
     clean-disabled: true
 
+# 빈 값이면 VM에 연결된 서비스 계정(ADC) 사용
+google:
+  tts:
+    credentials-location: ""
+  speech:
+    credentials-location: ""
+
 oauth:
   google-calendar:
     client-id: ${GOOGLE_CALENDAR_CLIENT_ID}

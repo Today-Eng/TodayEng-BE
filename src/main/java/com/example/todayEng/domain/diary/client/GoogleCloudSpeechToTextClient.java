@@ -4,7 +4,6 @@ import com.example.todayEng.domain.diary.config.GoogleSpeechProperties;
 import com.example.todayEng.global.error.ErrorCode;
 import com.example.todayEng.global.error.exception.BaseException;
 import com.google.api.gax.core.FixedCredentialsProvider;
-import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.speech.v1.RecognitionAudio;
 import com.google.cloud.speech.v1.RecognitionConfig;
 import com.google.cloud.speech.v1.RecognizeResponse;
@@ -13,7 +12,6 @@ import com.google.cloud.speech.v1.SpeechRecognitionResult;
 import com.google.cloud.speech.v1.SpeechSettings;
 import com.google.protobuf.ByteString;
 import java.io.IOException;
-import java.io.InputStream;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -27,10 +25,10 @@ public class GoogleCloudSpeechToTextClient implements GoogleSpeechToTextClient {
 
     @Override
     public String transcribe(byte[] audio) {
-        try (InputStream credentials = properties.credentialsLocation().getInputStream()) {
+        try {
             SpeechSettings settings = SpeechSettings.newBuilder()
                     .setCredentialsProvider(FixedCredentialsProvider.create(
-                            GoogleCredentials.fromStream(credentials)))
+                            GoogleCredentialsLoader.load(properties.credentialsLocation())))
                     .build();
             try (SpeechClient client = SpeechClient.create(settings)) {
                 RecognitionConfig.Builder config = RecognitionConfig.newBuilder()
