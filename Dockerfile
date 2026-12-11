@@ -1,3 +1,12 @@
+FROM eclipse-temurin:17-jdk AS build
+
+WORKDIR /workspace
+
+COPY . .
+
+RUN --mount=type=cache,target=/root/.gradle \
+    sh ./gradlew --no-daemon clean bootJar
+
 FROM eclipse-temurin:17-jre
 
 RUN apt-get update \
@@ -7,9 +16,8 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY build/libs/todayeng.jar app.jar
+COPY --from=build --chown=todayeng:todayeng /workspace/build/libs/todayeng.jar app.jar
 
-RUN chown todayeng:todayeng app.jar
 USER todayeng:todayeng
 
 EXPOSE 8080

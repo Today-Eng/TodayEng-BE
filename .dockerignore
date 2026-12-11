@@ -3,6 +3,17 @@
 .gradle
 .idea
 *.iml
+build
+database
+deploy
+docs
+storage
 README.md
-docker-compose.local.yml
+docker-compose.*.yml
 src/test
+
+# 비밀 정보와 사용자 데이터 제외
+.env*
+secrets
+backups
+**/google-credentials.json

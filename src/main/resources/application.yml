@@ -75,7 +75,7 @@ diary:
 gemini:
   base-url: https://generativelanguage.googleapis.com
   api-key: ${GEMINI_API_KEY:}
-  model: gemini-2.5-flash
+  model: ${GEMINI_MODEL:gemini-2.5-flash}
   connect-timeout-seconds: 3
   read-timeout-seconds: 30
 
